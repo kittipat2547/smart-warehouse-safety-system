@@ -1,78 +1,68 @@
-# 🏭 Smart Warehouse Safety & Inventory Management System
+import os
+import sys
+from pathlib import Path
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.x-blue?style=for-the-badge&logo=python" />
-  <img src="https://img.shields.io/badge/OpenCV-Computer%20Vision-purple?style=for-the-badge&logo=opencv" />
-  <img src="https://img.shields.io/badge/YOLOv8-Object%20Detection-cyan?style=for-the-badge" />
-  <img src="https://img.shields.io/badge/MySQL-Database-orange?style=for-the-badge&logo=mysql" />
-  <img src="https://img.shields.io/badge/IoT-Sensors-green?style=for-the-badge" />
-</p>
+import pandas as pd
+import streamlit as st
 
-<p align="center">
-  <b>Smart Warehouse Safety & Inventory Management System</b>
-  <br>
-  Computer Vision + IoT + Database
-</p>
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
 
----
+from database.db import get_event_counts, get_events, get_inventory
 
-## 📌 About The Project
 
-ระบบบริหารจัดการและตรวจจับความปลอดภัยในคลังสินค้าอัจฉริยะ
-โดยประยุกต์ใช้ **Computer Vision, Artificial Intelligence และ IoT**
+st.set_page_config(
+    page_title="Smart Warehouse Dashboard",
+    page_icon="🏭",
+    layout="wide",
+)
 
-ระบบถูกออกแบบเพื่อช่วยตรวจสอบความปลอดภัยของบุคลากร
-ตรวจจับวัตถุภายในคลังสินค้า และจัดเก็บข้อมูลเข้าสู่ฐานข้อมูล
-เพื่อสนับสนุนการบริหารจัดการคลังสินค้าแบบอัตโนมัติ
+st.title("🏭 Smart Warehouse Dashboard")
+st.caption("Safety & Inventory Management System")
 
-### 🎯 Main Objectives
+raw_events = get_events(200)
+inventory = get_inventory()
+counts = get_event_counts()
 
-- ตรวจจับบุคคลและวัตถุแบบ Real-Time
-- ตรวจสอบพื้นที่อันตรายภายในคลังสินค้า
-- ตรวจสอบอุปกรณ์ความปลอดภัยของพนักงาน
-- นับจำนวนสินค้า
-- ติดตามข้อมูล Inventory
-- รับข้อมูลจาก IoT Sensors
-- บันทึกเหตุการณ์เข้าสู่ Database
-- แจ้งเตือนเมื่อพบเหตุการณ์ผิดปกติ
 
----
+def safe_event_counts(event_name):
+    return counts.get(event_name, 0)
 
-# 🏗️ System Architecture
 
-```text
-                    ┌─────────────────────┐
-                    │     CCTV / Camera   │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │ Computer Vision     │
-                    │ OpenCV + YOLO       │
-                    └──────────┬──────────┘
-                               │
-              ┌────────────────┼────────────────┐
-              │                │                │
-              ▼                ▼                ▼
-        Person Detection   Object Detection   Safety Detection
-              │                │                │
-              └────────────────┼────────────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │   Event Processing  │
-                    └──────────┬──────────┘
-                               │
-             ┌─────────────────┼─────────────────┐
-             │                                   │
-             ▼                                   ▼
-      ┌──────────────┐                    ┌──────────────┐
-      │ IoT Sensors  │                    │    MySQL     │
-      └──────┬───────┘                    │   Database   │
-             │                            └──────┬───────┘
-             └────────────────┬──────────────────┘
-                              │
-                              ▼
-                    ┌─────────────────────┐
-                    │ Dashboard / Alert   │
-                    └─────────────────────┘
+col1, col2, col3, col4 = st.columns(4)
+col1.metric("Total Events", len(raw_events))
+col2.metric("No Helmet", safe_event_counts("NO_HELMET"))
+col3.metric("No Vest", safe_event_counts("NO_VEST"))
+col4.metric("Danger Zone", safe_event_counts("DANGER_ZONE"))
+
+st.divider()
+
+st.subheader("Safety Events")
+if raw_events:
+    event_df = pd.DataFrame(
+        raw_events,
+        columns=["ID", "Timestamp", "Camera", "Event", "Confidence", "Image"],
+    )
+    event_df = event_df.sort_values("ID", ascending=False).reset_index(drop=True)
+    st.dataframe(event_df, use_container_width=True, hide_index=True)
+
+    recent_events = event_df.head(5)
+    st.write("Recent event images")
+    event_cols = st.columns(min(5, len(recent_events)))
+    for idx, row in recent_events.iterrows():
+        image_path = row["Image"]
+        if image_path and os.path.exists(image_path):
+            with event_cols[idx % len(event_cols)]:
+                st.image(image_path, caption=f"{row['Event']} - {row['Timestamp']}", width=220)
+else:
+    st.info("ยังไม่มีข้อมูล Event")
+
+st.subheader("Inventory")
+if inventory:
+    inventory_df = pd.DataFrame(
+        inventory,
+        columns=["ID", "Product Code", "Product Name", "Quantity", "Location"],
+    )
+    st.dataframe(inventory_df, use_container_width=True, hide_index=True)
+else:
+    st.info("ยังไม่มีข้อมูล Inventory")
